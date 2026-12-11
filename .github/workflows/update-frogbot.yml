@@ -31,11 +31,10 @@ jobs:
       - name: Ensure WinGet is available
         shell: pwsh
         run: |
-          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
-            Import-Module Microsoft.WinGet.Client
-            Repair-WinGetPackageManager -AllUsers
-          }
+          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
+          Import-Module Microsoft.WinGet.Client
+          $release = Invoke-RestMethod https://api.github.com/repos/microsoft/winget-cli/releases/latest
+          Repair-WinGetPackageManager -AllUsers -Force -Version $release.tag_name.TrimStart('v')
           winget --version
           if ($LASTEXITCODE -ne 0) { throw 'WinGet is unavailable' }
       - name: Validate manifests on Windows
