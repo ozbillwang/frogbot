@@ -19,7 +19,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
           Import-Module Microsoft.WinGet.Client
-          Repair-WinGetPackageManager -AllUsers -Force
+          $release = Invoke-RestMethod https://api.github.com/repos/microsoft/winget-cli/releases/latest
+          Repair-WinGetPackageManager -AllUsers -Force -Version $release.tag_name.TrimStart('v')
           winget --info
           if ($LASTEXITCODE -ne 0) { throw 'WinGet bootstrap failed' }
       - name: Validate, install, check version, and uninstall
