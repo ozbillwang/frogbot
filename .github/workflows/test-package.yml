@@ -1,0 +1,46 @@
+name: Test WinGet package on Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/test-package.yml'
+      - 'manifests/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install WinGet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
+          Import-Module Microsoft.WinGet.Client
+          Repair-WinGetPackageManager -AllUsers -Force
+          winget --info
+          if ($LASTEXITCODE -ne 0) { throw 'WinGet bootstrap failed' }
+      - name: Validate, install, check version, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = './manifests/j/JFrog/Frogbot/3.8.3'
+          winget validate --manifest $manifest --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest validation failed' }
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enable local manifests' }
+          winget install --manifest $manifest --scope user --accept-source-agreements --accept-package-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+          $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+          Get-Command frogbot | Format-List Source
+          $version = frogbot --version
+          if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '\b3\.8\.3\b') { throw "Unexpected version: $version" }
+          Write-Output $version
+          frogbot --help
+          if ($LASTEXITCODE -ne 0) { throw 'Help command failed' }
+          winget list --id JFrog.Frogbot --exact --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'Package not registered' }
+          winget uninstall --id JFrog.Frogbot --exact --scope user --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'Uninstall failed' }
