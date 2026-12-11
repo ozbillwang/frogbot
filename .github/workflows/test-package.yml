@@ -45,7 +45,7 @@ jobs:
           Write-Output $version
           frogbot --help
           if ($LASTEXITCODE -ne 0) { throw 'Help command failed' }
-          winget list --id JFrog.Frogbot --exact --accept-source-agreements --disable-interactivity
+          winget list --name Frogbot --exact --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw 'Package not registered' }
-          winget uninstall --id JFrog.Frogbot --exact --scope user --disable-interactivity
+          winget uninstall --name Frogbot --exact --scope user --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw 'Uninstall failed' }
