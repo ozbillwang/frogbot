@@ -1,0 +1,103 @@
+name: Update Frogbot package
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frogbot-package-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check latest release and verify executable
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update-manifests.py
+      - name: Ensure WinGet is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
+            Import-Module Microsoft.WinGet.Client
+            Repair-WinGetPackageManager -AllUsers
+          }
+          winget --version
+          if ($LASTEXITCODE -ne 0) { throw 'WinGet is unavailable' }
+      - name: Validate manifests on Windows
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          winget validate --manifest "manifests/j/JFrog/Frogbot/$env:VERSION" --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest validation failed' }
+      - name: Commit new manifests
+        if: steps.update.outputs.changed == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "manifests/j/JFrog/Frogbot/$env:VERSION"
+          git commit -m "Add JFrog.Frogbot $env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
+          git push
+          if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+      - name: Publish manifest bundle to this repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          # List rather than treating every failed release lookup as "not found".
+          $tags = gh api --paginate "repos/$env:GH_REPO/releases" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
+          if ($tags -contains "v$env:VERSION") { exit 0 }
+          $bundle = "JFrog.Frogbot-$env:VERSION-manifests.zip"
+          Compress-Archive -Path "manifests/j/JFrog/Frogbot/$env:VERSION/*.yaml" -DestinationPath $bundle
+          $notes = "Verified WinGet manifests for Frogbot $env:VERSION (Windows x64). This release contains manifests only. Availability through winget requires acceptance into microsoft/winget-pkgs. Windows installation smoke testing remains separate."
+          gh release create "v$env:VERSION" $bundle --target (git rev-parse HEAD) --title "Frogbot $env:VERSION WinGet manifests" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
+      - uses: actions/setup-dotnet@v4
+        if: vars.SUBMIT_TO_WINGET == 'true'
+        with:
+          dotnet-version: '6.0.x'
+      - name: Submit manifests to Microsoft WinGet
+        if: vars.SUBMIT_TO_WINGET == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ steps.update.outputs.version }}
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { throw 'Configure WINGET_TOKEN before enabling submission' }
+          # Skip versions already published, and submissions already awaiting review.
+          $versions = gh api repos/microsoft/winget-pkgs/contents/manifests/j/JFrog --jq '.[].name'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check upstream packages' }
+          if ($versions -contains 'Frogbot') {
+            $published = gh api repos/microsoft/winget-pkgs/contents/manifests/j/JFrog/Frogbot --jq '.[].name'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check upstream versions' }
+            if ($published -contains $env:VERSION) { exit 0 }
+          }
+          $open = gh pr list --repo microsoft/winget-pkgs --state open --search "JFrog.Frogbot $env:VERSION in:title" --json number --jq length
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check existing submissions' }
+          if ([int]$open -gt 0) { exit 0 }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile "$env:RUNNER_TEMP/wingetcreate.exe"
+          & "$env:RUNNER_TEMP/wingetcreate.exe" submit --no-open --prtitle "New version: JFrog.Frogbot version $env:VERSION" "manifests/j/JFrog/Frogbot/$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'WinGet submission failed' }

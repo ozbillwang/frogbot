@@ -123,3 +123,49 @@ It uses only Python's standard library. It does not replace validation or instal
 - [Create a WinGet manifest](https://learn.microsoft.com/windows/package-manager/package/manifest)
 - [Submit a manifest](https://learn.microsoft.com/windows/package-manager/package/repository)
 - [Community repository contribution guide](https://github.com/microsoft/winget-pkgs/blob/master/CONTRIBUTING.md)
+
+## Automated release monitoring
+
+The workflow `.github/workflows/update-frogbot.yml` checks the latest stable Frogbot release every six hours, at minute 23 (UTC). You can also run it from GitHub's **Actions → Update Frogbot package → Run workflow**.
+
+On each run it:
+
+1. Reads JFrog's latest stable GitHub release, ignoring prereleases.
+2. Downloads the corresponding Windows x64 executable, checks its PE architecture and SHA-256 against JFrog's checksum, and generates a new three-file version folder when needed.
+3. Runs `winget validate` on a Windows runner.
+4. Commits new manifests to this repository's default branch.
+5. Creates a GitHub release with a ZIP containing the manifests, unless that release already exists.
+6. Optionally submits a pull request to `microsoft/winget-pkgs`, skipping versions already published or with an open submission.
+
+A GitHub release in **your repository** is a downloadable manifest bundle. Public WinGet availability still requires Microsoft's acceptance. The workflow does not execute Frogbot or perform installation/uninstallation tests. Test the initial package on Windows before enabling automatic upstream submissions. The checker tracks the latest stable release only; it does not backfill releases skipped between runs. It uses the verified 3.8.3 manifests as a metadata template, so changes to JFrog's download layout or package metadata may require maintenance.
+
+### Enable automatic generation and GitHub releases
+
+1. Create a GitHub repository for this project (separate from your `winget-pkgs` fork) and push these files to its default branch.
+2. Enable GitHub Actions in **Settings → Actions → General**. The workflow requests `contents: write` to commit manifests and create releases. Repository or organization policies must allow it to push to the default branch; branch rules requiring pull requests will block this direct-commit workflow.
+3. Run the workflow manually once and inspect its logs and generated release. It can publish the existing 3.8.3 manifest bundle on the first run.
+4. Leave it enabled for scheduled checks. Scheduled runs use the workflow on the default branch and may be delayed. GitHub can disable schedules in public repositories after 60 days without repository activity; check Actions if monitoring stops.
+
+No personal token is required for generation or releases in your own repository: these use the built-in `GITHUB_TOKEN`.
+
+### Enable automatic WinGet submissions
+
+After the initial package has passed Windows testing and preferably been accepted by Microsoft:
+
+1. Fork `microsoft/winget-pkgs` to the GitHub account that will make submissions.
+2. Create a GitHub personal access token following [WingetCreate's token instructions](https://github.com/microsoft/winget-create/blob/main/doc/token.md). The token must be able to write to that fork and open upstream pull requests; this workflow's own `GITHUB_TOKEN` cannot provide that cross-repository access.
+3. In this project's **Settings → Secrets and variables → Actions → Secrets**, create `WINGET_TOKEN` with that token.
+4. In the **Variables** tab, create `SUBMIT_TO_WINGET` with the value `true`.
+5. Run the workflow manually and check the submission result. Complete any one-time contributor agreement or reviewer requests on GitHub.
+
+The token is passed to WingetCreate through its supported `WINGET_CREATE_GITHUB_TOKEN` environment variable. To stop upstream submissions, remove the variable or set it to `false`; monitoring and manifest releases continue. Failed downloads, checksum mismatches, validation failures, push failures, and submission failures fail the workflow for inspection. A later run retries an unfinished release or submission rather than requiring another upstream version.
+
+### Run the updater locally
+
+Requires Python 3.9 or newer:
+
+```sh
+python3 scripts/update-manifests.py
+```
+
+This downloads and verifies the latest Windows binary and writes manifests locally. It does not commit, release, or submit anything outside GitHub Actions.
