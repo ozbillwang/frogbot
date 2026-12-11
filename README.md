@@ -171,3 +171,9 @@ python3 scripts/update-manifests.py
 ```
 
 This downloads and verifies the latest Windows binary and writes manifests locally. It does not commit, release, or submit anything outside GitHub Actions.
+
+## License
+
+This repository's packaging scripts, workflows, manifests, and documentation are licensed under the [MIT License](LICENSE), copyright (c) 2026 Bill Wang.
+
+JFrog Frogbot itself is separately licensed under [Apache-2.0](https://github.com/jfrog/frogbot/blob/v3.8.3/LICENSE). The license fields in the WinGet manifests describe the Frogbot application.
