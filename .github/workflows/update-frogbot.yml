@@ -31,10 +31,14 @@ jobs:
       - name: Ensure WinGet is available
         shell: pwsh
         run: |
-          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser
-          Import-Module Microsoft.WinGet.Client
           $release = Invoke-RestMethod https://api.github.com/repos/microsoft/winget-cli/releases/latest
-          Repair-WinGetPackageManager -AllUsers -Force -Version $release.tag_name.TrimStart('v')
+          $bundle = ($release.assets | Where-Object name -eq 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle').browser_download_url
+          $deps = ($release.assets | Where-Object name -eq 'DesktopAppInstaller_Dependencies.zip').browser_download_url
+          Invoke-WebRequest $deps -OutFile "$env:RUNNER_TEMP/winget-deps.zip"
+          Expand-Archive "$env:RUNNER_TEMP/winget-deps.zip" "$env:RUNNER_TEMP/winget-deps" -Force
+          Get-ChildItem "$env:RUNNER_TEMP/winget-deps" -Recurse -File | Where-Object { $_.DirectoryName -match '[\\/]x64$' -and $_.Extension -in '.appx', '.msix' } | ForEach-Object { Add-AppxPackage $_.FullName }
+          Invoke-WebRequest $bundle -OutFile "$env:RUNNER_TEMP/winget.msixbundle"
+          Add-AppxPackage "$env:RUNNER_TEMP/winget.msixbundle" -ForceApplicationShutdown
           winget --version
           if ($LASTEXITCODE -ne 0) { throw 'WinGet is unavailable' }
       - name: Validate manifests on Windows
