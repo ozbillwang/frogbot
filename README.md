@@ -10,7 +10,9 @@ WinGet needs a manifest pointing to JFrog's existing executable, not a new insta
 - Checked the community repository's JFrog folder: it contains Cli and Conan, with no Frogbot entry at the time of preparation.
 - Downloaded the version-specific executable from JFrog and confirmed it is a Windows x64 console executable.
 - Calculated its SHA-256 and matched it against JFrog's `.sha256` file: `72937362E34099E65D6F1F502FBDBEF21370F73FFFBB4163B73A5638EBF13F61`.
-- Windows installation testing and submission are still required. Creating these files does not publish the package.
+- Windows validation, installation, version/help commands, package listing, and uninstallation [passed on GitHub Actions](https://github.com/ozbillwang/frogbot/actions/runs/48706243718).
+- Submitted to Microsoft: [winget-pkgs PR #503211](https://github.com/microsoft/winget-pkgs/pull/503211). Publication is pending Microsoft review and contributor agreement clearance.
+- Manifests use the currently recommended 1.28.0 schema; use a current WinGet client for local validation.
 
 ## 1. Get the files onto Windows
 
@@ -48,15 +50,15 @@ Open a new PowerShell window so PATH changes are available, then check:
 Get-Command frogbot
 frogbot --version
 frogbot --help
-winget list --id JFrog.Frogbot --exact
+winget list --name Frogbot --exact
 ```
 
 Confirm the version is 3.8.3 and the command resolves to WinGet's installed copy. If another Frogbot installation already exists on PATH, resolve that conflict before judging this test. Installing the executable does not configure scanning; real scans need the credentials and configuration described in JFrog's documentation.
 
-Test removal as well:
+Before public catalog publication, find the local portable installation by name; its catalog identifier may not correlate yet. Test removal as well:
 
 ```powershell
-winget uninstall --id JFrog.Frogbot --exact
+winget uninstall --name Frogbot --exact
 ```
 
 Record the WinGet version, Windows version, and validation/install/help/version/uninstall results for the submission. Do not submit until these checks pass.
